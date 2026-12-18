@@ -752,6 +752,37 @@ def api_pool():
     })
 
 
+@app.route('/import-accounts', methods=['POST'])
+def import_accounts():
+    """Admin: import existing guest accounts (uid:password lines) into a pool.
+    Body: plain text, one 'uid:password' per line. Query: key, server."""
+    if request.args.get('key') != ADMIN_KEY:
+        return jsonify({"error": "unauthorized"}), 403
+    server_name = request.args.get('server', 'BD').upper()
+    if server_name not in REGION_CONFIG:
+        return jsonify({"error": "Invalid server_name"}), 400
+    path = os.path.join(DATA_DIR, REGION_CONFIG[server_name]['file'])
+    os.makedirs(DATA_DIR, exist_ok=True)
+    existing = set()
+    if os.path.exists(path):
+        with open(path) as f:
+            existing = {ln.strip().split(':')[0] for ln in f if ':' in ln}
+    added = 0
+    with open(path, 'a') as f:
+        for ln in (request.get_data(as_text=True) or '').splitlines():
+            ln = ln.strip()
+            if ':' not in ln:
+                continue
+            uid = ln.split(':')[0].strip()
+            if not uid or uid in existing:
+                continue
+            f.write(ln + '\n')
+            existing.add(uid)
+            added += 1
+    token_cache.clear()
+    return jsonify({"added": added, "pool_now": len(load_accounts(server_name))})
+
+
 @app.route('/gen-accounts', methods=['GET'])
 def gen_accounts_route():
     """Admin: generate guest accounts into the pool. ?key=ADMIN_KEY&server=BD&count=10"""
