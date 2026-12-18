@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NB.RYX — Free Fire Like Tool</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; }
+  body { background:#0a0a12; color:#f2f2f8; min-height:100vh; display:flex; flex-direction:column; align-items:center; padding:24px 16px 40px;
+         background-image:radial-gradient(ellipse 80% 50% at 50% -10%, rgba(255,60,60,.22), transparent), radial-gradient(ellipse 60% 40% at 80% 110%, rgba(255,140,0,.12), transparent); }
+  .brand { text-align:center; margin:18px 0 6px; }
+  .brand .logo { font-size:34px; font-weight:900; letter-spacing:2px; background:linear-gradient(90deg,#ff3c3c,#ff8c00,#ffd23c); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .brand .tag { color:#9a9ab0; font-size:13px; letter-spacing:3px; text-transform:uppercase; margin-top:2px; }
+  .card { width:100%; max-width:440px; background:rgba(20,20,32,.92); border:1px solid #2a2a40; border-radius:18px; padding:22px 20px; margin-top:18px; box-shadow:0 18px 50px rgba(0,0,0,.55); }
+  label { display:block; font-size:12px; letter-spacing:2px; text-transform:uppercase; color:#9a9ab0; margin:14px 0 8px; }
+  label:first-child { margin-top:0; }
+  input[type=text], input[type=number] { width:100%; padding:14px; font-size:17px; background:#12121e; border:1px solid #33334d; border-radius:12px; color:#fff; outline:none; }
+  input:focus { border-color:#ff5c3c; }
+  .regions { display:flex; gap:8px; }
+  .regions button { flex:1; padding:12px 0; font-size:15px; font-weight:700; background:#12121e; color:#c9c9dc; border:1px solid #33334d; border-radius:12px; cursor:pointer; }
+  .regions button.active { background:linear-gradient(90deg,#ff3c3c,#ff8c00); color:#fff; border-color:transparent; }
+  .send { width:100%; margin-top:20px; padding:16px; font-size:17px; font-weight:800; letter-spacing:1px; color:#fff; background:linear-gradient(90deg,#ff3c3c,#ff8c00); border:none; border-radius:14px; cursor:pointer; box-shadow:0 8px 24px rgba(255,80,40,.35); }
+  .send:disabled { opacity:.55; cursor:not-allowed; box-shadow:none; }
+  .pool { display:flex; gap:8px; margin-top:16px; }
+  .pool div { flex:1; text-align:center; background:#12121e; border:1px solid #2a2a40; border-radius:12px; padding:10px 4px; }
+  .pool b { display:block; font-size:18px; color:#ffd23c; }
+  .pool span { font-size:11px; color:#9a9ab0; letter-spacing:1px; }
+  .result { display:none; margin-top:18px; border-radius:14px; padding:16px; text-align:center; }
+  .result.ok { display:block; background:rgba(30,80,40,.35); border:1px solid #2f9e57; }
+  .result.warn { display:block; background:rgba(90,70,20,.35); border:1px solid #c9a227; }
+  .result.err { display:block; background:rgba(90,25,25,.35); border:1px solid #c0392b; }
+  .result .nick { font-size:20px; font-weight:800; }
+  .result .counts { font-size:15px; color:#d8d8e8; margin-top:6px; }
+  .result .given { font-size:30px; font-weight:900; color:#3ddc84; margin-top:4px; }
+  .note { max-width:440px; text-align:center; color:#77778f; font-size:12.5px; line-height:1.6; margin-top:18px; }
+  .spinner { display:inline-block; width:16px; height:16px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; vertical-align:-3px; margin-right:8px; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+</style>
+</head>
+<body>
+  <div class="brand">
+    <div class="logo">NB.RYX</div>
+    <div class="tag">Free Fire Like Tool</div>
+  </div>
+
+  <div class="card">
+    <label for="uid">Player UID</label>
+    <input type="number" id="uid" inputmode="numeric" placeholder="e.g. 1234567890">
+
+    <label>Server / Region</label>
+    <div class="regions">
+      <button data-r="BD" class="active">BD</button>
+      <button data-r="IND">IND</button>
+      <button data-r="BR">BR</button>
+    </div>
+
+    <button class="send" id="sendBtn">❤️ SEND FREE LIKES</button>
+
+    <div class="result" id="result"></div>
+
+    <div class="pool">
+      <div><b id="poolBD">–</b><span>BD BOTS</span></div>
+      <div><b id="poolIND">–</b><span>IND BOTS</span></div>
+      <div><b id="poolBR">–</b><span>BR BOTS</span></div>
+    </div>
+  </div>
+
+  <p class="note">Free tool — prottek UID te 24 ghontay ekbar like pathano jay. Like ashte 30–60 second lagte pare, page bondho koro na. Result e like count na barle bujhbe bot pool khali ba Garena bot account gula flag koreche — kichukkhon pore abar try koro.</p>
+
+<script>
+  let region = 'BD';
+  document.querySelectorAll('.regions button').forEach(b => {
+    b.addEventListener('click', () => {
+      document.querySelectorAll('.regions button').forEach(x => x.classList.remove('active'));
+      b.classList.add('active');
+      region = b.dataset.r;
+    });
+  });
+
+  async function loadPool() {
+    try {
+      const r = await fetch('/api/pool');
+      const d = await r.json();
+      document.getElementById('poolBD').textContent = d.pool.BD;
+      document.getElementById('poolIND').textContent = d.pool.IND;
+      document.getElementById('poolBR').textContent = d.pool.BR;
+    } catch (e) { /* pool display is best-effort */ }
+  }
+  loadPool();
+
+  const btn = document.getElementById('sendBtn');
+  const box = document.getElementById('result');
+  btn.addEventListener('click', async () => {
+    const uid = document.getElementById('uid').value.trim();
+    box.className = 'result'; box.innerHTML = '';
+    if (!uid || !/^\d+$/.test(uid)) {
+      box.className = 'result err';
+      box.innerHTML = '<div class="nick">Sothik UID dau</div><div class="counts">UID shudhu number hobe.</div>';
+      return;
+    }
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner"></span>LIKES PATHANO HOCCHE...';
+    try {
+      const r = await fetch(`/like?uid=${encodeURIComponent(uid)}&server_name=${region}`);
+      const d = await r.json();
+      if (d.status === 1) {
+        box.className = 'result ok';
+        box.innerHTML = `<div class="nick">${d.PlayerNickname}</div>
+          <div class="given">+${d.LikesGivenByAPI} LIKES</div>
+          <div class="counts">${d.LikesbeforeCommand} → ${d.LikesafterCommand} likes</div>`;
+      } else if (d.status === 3) {
+        const h = Math.floor(d.cooldown_remaining_seconds / 3600);
+        const m = Math.floor((d.cooldown_remaining_seconds % 3600) / 60);
+        box.className = 'result warn';
+        box.innerHTML = `<div class="nick">Cooldown cholche</div>
+          <div class="counts">Ei UID te abar like pathate ${h}h ${m}m pore try koro.</div>`;
+      } else if (d.status === 2) {
+        box.className = 'result warn';
+        box.innerHTML = `<div class="nick">${d.PlayerNickname || 'Player paoa geche'}</div>
+          <div class="counts">Like count bare nai (${d.LikesafterCommand}). Bot pool khali ba account gula flag hoyeche — pore abar try koro.</div>`;
+      } else {
+        box.className = 'result err';
+        box.innerHTML = `<div class="nick">Holo na</div><div class="counts">${d.error || 'Unknown error'} — UID ar server thik ache kina check koro.</div>`;
+      }
+    } catch (e) {
+      box.className = 'result err';
+      box.innerHTML = '<div class="nick">Server error</div><div class="counts">Kichukkhon pore abar try koro.</div>';
+    }
+    btn.disabled = false;
+    btn.textContent = '❤️ SEND FREE LIKES';
+    loadPool();
+  });
+</script>
+</body>
+</html>
