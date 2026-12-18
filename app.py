@@ -69,6 +69,11 @@ os.makedirs(DATA_DIR, exist_ok=True)
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "NBRYX-ADMIN")
 COOLDOWN_HOURS = float(os.environ.get("COOLDOWN_HOURS", "24"))
 MAX_LIKES_PER_RUN = int(os.environ.get("MAX_LIKES_PER_RUN", "100"))
+REGION_CONFIG = {
+    "BD": {"file": "account_bd.txt"},
+    "IND": {"file": "account_ind.txt"},
+    "BR": {"file": "account_br.txt"},
+}
 _cooldown_file = os.path.join(DATA_DIR, "cooldown.json")
 
 
@@ -329,9 +334,7 @@ def load_accounts(server_name):
             filename = "account_bd.txt"
         filepath = os.path.join(base_dir, filename)
         if not os.path.exists(filepath):
-            filepath = os.path.join(base_dir, "account_ind.txt")
-            if not os.path.exists(filepath):
-                return []
+            return []
         accounts = []
         with open(filepath, "r", encoding="utf-8", errors="ignore") as f:
             for line in f:
@@ -749,7 +752,59 @@ def api_pool():
         "pool": pool,
         "max_likes_per_run": MAX_LIKES_PER_RUN,
         "cooldown_hours": COOLDOWN_HOURS,
+        "auto_gen": _auto_gen_status,
     })
+
+
+# ---------- Background auto guest-account generation ----------
+# Slow, gentle top-up: one creation attempt at a time, long pauses, longer
+# backoff after failures or Garena rate limits. Garena currently rejects
+# character creation (MajorRegister HTTP 500) from datacenter IPs, so most
+# attempts fail for now; the loop keeps trying so the pool fills itself the
+# moment Garena accepts registrations again.
+import threading as _threading
+import time as _time
+
+AUTO_GEN_TARGET = int(os.environ.get('AUTO_GEN_TARGET', '20'))
+_auto_gen_status = {"enabled": True, "target_bd": AUTO_GEN_TARGET,
+                    "last_attempt": None, "last_result": "not started yet",
+                    "created_total": 0}
+
+
+def _auto_gen_loop():
+    from gen_accounts import create_one
+    while True:
+        try:
+            bd_count = len(load_accounts('BD'))
+            if bd_count >= AUTO_GEN_TARGET:
+                _auto_gen_status["last_result"] = f"pool full ({bd_count})"
+                _time.sleep(1800)
+                continue
+            _auto_gen_status["last_attempt"] = _time.strftime('%Y-%m-%d %H:%M:%S')
+            acc = create_one('BD')
+            if acc:
+                path = os.path.join(DATA_DIR, REGION_CONFIG['BD']['file'])
+                os.makedirs(DATA_DIR, exist_ok=True)
+                with open(path, 'a') as f:
+                    f.write(f"{acc['uid']}:{acc['password']}\n")
+                token_cache.clear()
+                _auto_gen_status["created_total"] += 1
+                _auto_gen_status["last_result"] = f"created {acc.get('name', acc['uid'])}"
+                print(f"[AUTO-GEN] created {acc['uid']}", flush=True)
+                _time.sleep(600)
+            elif getattr(create_one, 'rate_limited', False):
+                create_one.rate_limited = False
+                _auto_gen_status["last_result"] = "Garena rate limit — backing off"
+                _time.sleep(3600)
+            else:
+                _auto_gen_status["last_result"] = "Garena rejected character creation (MajorRegister) — retrying later"
+                _time.sleep(1800)
+        except Exception as e:
+            _auto_gen_status["last_result"] = f"error: {type(e).__name__}"
+            _time.sleep(1800)
+
+
+_threading.Thread(target=_auto_gen_loop, daemon=True).start()
 
 
 @app.route('/import-accounts', methods=['POST'])
