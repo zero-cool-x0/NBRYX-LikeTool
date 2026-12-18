@@ -6,3 +6,4 @@ pycryptodome
 protobuf
 Werkzeug
 gunicorn
+psycopg2-binary
