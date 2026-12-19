@@ -1,5 +1,7 @@
 Flask[async]
 requests
+httpx>=0.25.0
+protobuf-decoder>=0.2.0
 aiohttp
 googleapis-common-protos
 pycryptodome
